@@ -21,6 +21,13 @@ import {
   parseRefvPosCsvText,
 } from '../services/posSync';
 import {
+  DAY_PASS_PACKS,
+  addPurchasedDayPack,
+  calcEventDays,
+  calcTotalUsedEventDays,
+  loadPurchasedPackage,
+} from '../services/dayQuota';
+import {
   Calendar,
   MapPin,
   RefreshCw,
@@ -40,6 +47,10 @@ import {
   ChevronUp,
   Scale,
   BarChart3,
+  Crown,
+  Sparkles,
+  Check,
+  X,
 } from 'lucide-react';
 
 interface Props {
@@ -50,7 +61,7 @@ interface Props {
 
 const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, { label: string; badge: string }> = {
   venue: { label: 'ค่าเช่าสถานที่ / บูธ', badge: 'bg-purple-100 text-purple-800' },
-  ice_power: { label: 'ค่าน้ำแข็งแห้ง / ค่าไฟ / ตู้แช่', badge: 'bg-sky-100 text-sky-800' },
+  ice_power: { label: 'ค่าไฟ / น้ำแข็ง / อุปกรณ์หน้าบูธ', badge: 'bg-sky-100 text-sky-800' },
   transport: { label: 'ค่าขนส่ง / เดินทาง', badge: 'bg-amber-100 text-amber-800' },
   labor: { label: 'ค่าแรงพนักงาน / Part-time', badge: 'bg-emerald-100 text-emerald-800' },
   marketing: { label: 'ค่าป้าย / ตกแต่งบูธ / การตลาด', badge: 'bg-pink-100 text-pink-800' },
@@ -65,6 +76,25 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [showRawPosRows, setShowRawPosRows] = useState(false);
+
+  // ระบบเช็คโควตาวันขายจริงก่อนสร้าง/ขยาย Event
+  const [quotaVersion, setQuotaVersion] = useState(0);
+  const [quotaAlertInfo, setQuotaAlertInfo] = useState<{
+    neededDays: number;
+    remainingDays: number;
+    shortfallDays: number;
+    actionLabel: string;
+  } | null>(null);
+  const [selectedTopupPackId, setSelectedTopupPackId] = useState<string>('day-7');
+  const [selectedTopupQty, setSelectedTopupQty] = useState<number>(1);
+
+  const purchasedPkg = (() => {
+    void quotaVersion;
+    return loadPurchasedPackage();
+  })();
+  const totalPurchasedDays = purchasedPkg?.boothQuota ?? 0;
+  const totalUsedDays = calcTotalUsedEventDays(state.events || []);
+  const remainingDays = Math.max(0, totalPurchasedDays - totalUsedDays);
 
   // ฟอร์มสร้าง Event ใหม่
   const today = new Date().toISOString().slice(0, 10);
@@ -177,6 +207,21 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEvName.trim()) return;
+    const neededDays = calcEventDays(newEvStart, newEvEnd || newEvStart);
+    if (remainingDays < neededDays) {
+      const shortfall = neededDays - remainingDays;
+      const suggested =
+        DAY_PASS_PACKS.find((p) => p.quota >= shortfall) ||
+        DAY_PASS_PACKS[DAY_PASS_PACKS.length - 1];
+      setSelectedTopupPackId(suggested.id);
+      setQuotaAlertInfo({
+        neededDays,
+        remainingDays,
+        shortfallDays: shortfall,
+        actionLabel: 'สร้างงานออกบูธใหม่',
+      });
+      return;
+    }
     const newId = 'ev-' + Date.now();
     // บันทึก Snapshot ของสูตรและล็อตวัตถุดิบ ณ วันที่สร้างบูธ เพื่อไม่ให้การแก้สูตรในอนาคตไปกระทบย้อนหลัง
     const snapshotRecipes = JSON.parse(JSON.stringify(state.recipes));
@@ -235,7 +280,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
         type: initialPosSales.length > 0 ? 'ok' : 'err',
         text:
           initialPosSales.length > 0
-            ? `สร้างบูธ "${newEvent.name}" และดึงยอดขายเฉพาะช่วง ${newEvent.startDate} (${newEvent.startTime}) ถึง ${newEvent.endDate} (${newEvent.endTime}) จำนวน ${initialPosSales.length} ถ้วย เรียบร้อยแล้ว!`
+            ? `สร้างบูธ "${newEvent.name}" และดึงยอดขายเฉพาะช่วง ${newEvent.startDate} (${newEvent.startTime}) ถึง ${newEvent.endDate} (${newEvent.endTime}) จำนวน ${initialPosSales.length} ชิ้น เรียบร้อยแล้ว!`
             : `สร้างบูธ "${newEvent.name}" เรียบร้อยแล้ว (ยังไม่พบรายการขายในช่วงเวลา ${newEvent.startDate} ${newEvent.startTime} - ${newEvent.endDate} ${newEvent.endTime} สามารถกด Sync ภายหลังได้)`,
       });
     }
@@ -504,7 +549,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
       id: 'bb-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
       recipeId,
       batchNumber,
-      label: batchNumber === 1 ? 'รอบที่ 1 (เตรียมเปิดบูธ)' : `รอบที่ ${batchNumber} (ปั่นเติม Stock)`,
+      label: batchNumber === 1 ? 'รอบที่ 1 (เตรียมเปิดบูธ)' : `รอบที่ ${batchNumber} (ผลิตเติม Stock)`,
       ingredients: defaultIngredients,
     };
 
@@ -1197,7 +1242,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
       if (allCloudSales.length === 0) {
         setSyncMessage({
           type: 'err',
-          text: `เชื่อมต่อสำเร็จ (${source}) แต่ยังไม่พบรายการขายในชีท Sales หรือคุณสามารถอัปโหลดไฟล์ CSV จาก REFV POS ได้ทันที`,
+          text: `เชื่อมต่อสำเร็จ (${source}) แต่ยังไม่พบรายการขายในชีท Sales หรือคุณสามารถอัปโหลดไฟล์ CSV จาก POS ได้ทันที`,
         });
         setSyncing(false);
         return;
@@ -1216,7 +1261,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
       if (matched.length === 0 && filterByDate) {
         setSyncMessage({
           type: 'err',
-          text: `พบข้อมูลใน REFV POS ทั้งหมด ${allCloudSales.length} ถ้วย แต่ไม่มีรายการที่ตรงกับวันที่ ${selectedEvent.startDate} ถึง ${selectedEvent.endDate} (กดปุ่ม "ดึงทุกรายการในชีท" ได้หากต้องการนำเข้าทั้งหมด)`,
+          text: `พบข้อมูลใน POS ทั้งหมด ${allCloudSales.length} ชิ้น แต่ไม่มีรายการที่ตรงกับวันที่ ${selectedEvent.startDate} ถึง ${selectedEvent.endDate} (กดปุ่ม "ดึงทุกรายการในชีท" ได้หากต้องการนำเข้าทั้งหมด)`,
         });
         setSyncing(false);
         return;
@@ -1224,7 +1269,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
 
       applyPosSalesToSelectedEvent(
         matched,
-        `Sync จาก ${source} สำเร็จ: ดึงยอดขายจำนวน ${matched.length} ถ้วย เรียบร้อยแล้ว!`
+        `Sync จาก ${source} สำเร็จ: ดึงยอดขายจำนวน ${matched.length} ชิ้น เรียบร้อยแล้ว!`
       );
     } catch (err) {
       setSyncMessage({
@@ -1260,7 +1305,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
       if (parsed.length === 0) {
         setSyncMessage({
           type: 'err',
-          text: 'ไม่พบข้อมูลที่ถูกต้องในไฟล์ CSV กรุณาใช้ไฟล์ที่กด Download CSV จาก REFV POS',
+          text: 'ไม่พบข้อมูลที่ถูกต้องในไฟล์ CSV กรุณาใช้ไฟล์ที่กด Download CSV จาก POS',
         });
         return;
       }
@@ -1276,17 +1321,17 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
       if (matched.length > 0) {
         applyPosSalesToSelectedEvent(
           matched,
-          `นำเข้าจากไฟล์ "${file.name}" สำเร็จ (กรองตามช่วงเวลาบูธได้ ${matched.length} ถ้วย จากทั้งหมด ${parsed.length} ถ้วย)`
+          `นำเข้าจากไฟล์ "${file.name}" สำเร็จ (กรองตามช่วงเวลาบูธได้ ${matched.length} ชิ้น จากทั้งหมด ${parsed.length} ชิ้น)`
         );
       } else {
         if (
           window.confirm(
-            `ในไฟล์ CSV มีทั้งหมด ${parsed.length} ถ้วย แต่เป็นคนละวันที่กับบูธนี้ (${selectedEvent.startDate} - ${selectedEvent.endDate})\nต้องการนำเข้าทั้ง ${parsed.length} ถ้วยเข้าสู่บูธนี้เลยหรือไม่?`
+            `ในไฟล์ CSV มีทั้งหมด ${parsed.length} ชิ้น แต่เป็นคนละวันที่กับบูธนี้ (${selectedEvent.startDate} - ${selectedEvent.endDate})\nต้องการนำเข้าทั้ง ${parsed.length} ชิ้นเข้าสู่บูธนี้เลยหรือไม่?`
           )
         ) {
           applyPosSalesToSelectedEvent(
             parsed,
-            `นำเข้าข้อมูลทั้งหมด ${parsed.length} ถ้วย จากไฟล์ "${file.name}" เรียบร้อยแล้ว`
+            `นำเข้าข้อมูลทั้งหมด ${parsed.length} ชิ้น จากไฟล์ "${file.name}" เรียบร้อยแล้ว`
           );
         }
       }
@@ -1300,6 +1345,37 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
     value: string
   ) => {
     if (!selectedEvent) return;
+    if (field === 'startDate' || field === 'endDate') {
+      const nextStart = field === 'startDate' ? value : selectedEvent.startDate;
+      let nextEnd = field === 'endDate' ? value : selectedEvent.endDate;
+      if (nextEnd < nextStart) nextEnd = nextStart;
+
+      const oldDays = calcEventDays(selectedEvent.startDate, selectedEvent.endDate);
+      const newDays = calcEventDays(nextStart, nextEnd);
+      const extraNeeded = newDays - oldDays;
+      if (extraNeeded > 0 && remainingDays < extraNeeded) {
+        const shortfall = extraNeeded - remainingDays;
+        const suggested =
+          DAY_PASS_PACKS.find((p) => p.quota >= shortfall) ||
+          DAY_PASS_PACKS[DAY_PASS_PACKS.length - 1];
+        setSelectedTopupPackId(suggested.id);
+        setQuotaAlertInfo({
+          neededDays: newDays,
+          remainingDays: remainingDays + oldDays,
+          shortfallDays: shortfall,
+          actionLabel: 'ขยายช่วงวัน Event',
+        });
+        return;
+      }
+
+      onUpdateState((prev) => ({
+        ...prev,
+        events: prev.events.map((ev) =>
+          ev.id === selectedEvent.id ? { ...ev, startDate: nextStart, endDate: nextEnd } : ev
+        ),
+      }));
+      return;
+    }
     onUpdateState((prev) => ({
       ...prev,
       events: prev.events.map((ev) =>
@@ -1367,7 +1443,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
 
                 <div className="mt-3 pt-3 border-t border-[#eae3cf] flex items-center justify-between text-sm">
                   <span className="text-xs text-[#6b8799] font-semibold">
-                    ขาย {evPnl?.totalCupsSold || 0} ถ้วย ({formatBaht(evPnl?.netRevenue || 0, 0)})
+                    ขาย {evPnl?.totalCupsSold || 0} ชิ้น ({formatBaht(evPnl?.netRevenue || 0, 0)})
                   </span>
                   <span
                     className={`font-extrabold ${
@@ -1391,7 +1467,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
         </div>
       ) : (
         <>
-          {/* แผงควบคุมบูธที่เลือก + Sync REFV POS */}
+          {/* แผงควบคุมบูธที่เลือก + Sync POS */}
           <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#eae3cf]">
               <div className="space-y-2 flex-1">
@@ -1469,6 +1545,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                     <input
                       type="date"
                       value={selectedEvent.endDate}
+                      min={selectedEvent.startDate}
                       onChange={(e) => handleUpdateEventDates('endDate', e.target.value)}
                       className="bg-transparent font-bold focus:outline-none"
                     />
@@ -1482,7 +1559,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                 </div>
               </div>
 
-              {/* ปุ่ม Sync กับ REFV POS */}
+              {/* ปุ่ม Sync กับ POS */}
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => handleSyncFromRefvPosCloud(true)}
@@ -1490,7 +1567,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                   className="inline-flex items-center gap-2 bg-[#118cd1] hover:bg-[#0e78b5] disabled:opacity-50 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer text-sm"
                 >
                   <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-                  {syncing ? 'กำลังดึงข้อมูล...' : 'Sync ยอดขายจาก REFV POS (ตามช่วงเวลาบูธ)'}
+                  {syncing ? 'กำลังดึงข้อมูล...' : 'Sync ยอดขายจาก POS (ตามช่วงเวลาบูธ)'}
                 </button>
 
                 <button
@@ -1552,7 +1629,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                   <div className="flex justify-between">
                     <span>จำนวนที่ขายได้:</span>
                     <b className="text-[#0d3a57]">
-                      {pnl.totalCupsSold} ถ้วย ({pnl.totalOrders} ออเดอร์)
+                      {pnl.totalCupsSold} ชิ้น ({pnl.totalOrders} ออเดอร์)
                     </b>
                   </div>
                   <div className="flex justify-between">
@@ -1573,7 +1650,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
               {/* 2. ต้นทุนวัตถุดิบ + แพ็กเกจจิ้ง */}
               <div className="bg-[#fef9ec] rounded-2xl p-4 border border-[#eae3cf]">
                 <div className="flex items-center justify-between text-xs font-bold text-[#6b8799]">
-                  <span>2. ต้นทุนเนื้อไอติม + แพ็กเกจ</span>
+                  <span>2. ต้นทุนวัตถุดิบ + แพ็กเกจ</span>
                   <IceCream className="w-4 h-4 text-[#118cd1]" />
                 </div>
                 <div className="text-2xl font-extrabold text-[#0d3a57] mt-1">
@@ -1581,7 +1658,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                 </div>
                 <div className="mt-2 text-xs text-[#6b8799] space-y-0.5">
                   <div className="flex justify-between">
-                    <span>ค่าเนื้อไอติม (ตามล็อตที่เลือก):</span>
+                    <span>ค่าวัตถุดิบ (ตามล็อตที่เลือก):</span>
                     <b className="text-[#0d3a57]">{formatBaht(pnl.totalIngredientCost)}</b>
                   </div>
                   <div className="flex justify-between">
@@ -1589,14 +1666,14 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                     <b className="text-[#0d3a57]">{formatBaht(pnl.totalPackagingCost)}</b>
                   </div>
                   <div className="flex justify-between text-[#118cd1] font-semibold">
-                    <span>เฉลี่ยต่อถ้วย:</span>
+                    <span>เฉลี่ยต่อชิ้น:</span>
                     <span>
                       {formatBaht(
                         pnl.totalCupsSold > 0
                           ? (pnl.totalIngredientCost + pnl.totalPackagingCost) / pnl.totalCupsSold
                           : 0
                       )}
-                      /ถ้วย
+                      /ชิ้น
                     </span>
                   </div>
                 </div>
@@ -1664,12 +1741,12 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                     </b>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#6b8799]">กำไรสุทธิเฉลี่ยต่อถ้วย:</span>
+                    <span className="text-[#6b8799]">กำไรสุทธิเฉลี่ยต่อชิ้น:</span>
                     <b className="text-[#0d3a57]">
                       {formatSignedBaht(
                         pnl.totalCupsSold > 0 ? pnl.netProfit / pnl.totalCupsSold : 0
                       )}
-                      /ถ้วย
+                      /ชิ้น
                     </b>
                   </div>
                 </div>
@@ -1685,7 +1762,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                 <div>
                   <h3 className="font-extrabold text-[#0d3a57] flex items-center gap-2">
                     <Package className="w-5 h-5 text-[#118cd1]" />
-                    การเลือกตัดสต็อกแพ็กเกจจิ้งตามล็อตที่สั่งซื้อ ({pnl.totalCupsSold} ถ้วย)
+                    การเลือกตัดสต็อกแพ็กเกจจิ้งตามล็อตที่สั่งซื้อ ({pnl.totalCupsSold} ชิ้น)
                   </h3>
                   <p className="text-xs text-[#6b8799] mt-0.5">
                     เลือกได้เลยว่าใช้ของจากการสั่งซื้อครั้งไหน และสามารถเพิ่มได้มากกว่า 1 เจ้าในบูธเดียว (เช่น ของหมดกลางทางแล้วซื้อเพิ่มหน้างาน)
@@ -1732,9 +1809,9 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                               {u.unit}
                             </span>
                             <span className="text-xs font-normal text-[#6b8799] ml-1.5">
-                              (ตามถ้วย POS {u.posQuantityNeeded.toLocaleString()}{' '}
+                              (ตามจำนวนที่ขาย POS {u.posQuantityNeeded.toLocaleString()}{' '}
                               {u.extraQuantityNeeded > 0
-                                ? `+ ใช้เพิ่ม/ช้อนชิม ${u.extraQuantityNeeded.toLocaleString()}`
+                                ? `+ ใช้เพิ่ม/ของแถม/ถุงหิ้ว ${u.extraQuantityNeeded.toLocaleString()}`
                                 : ''}
                               )
                             </span>
@@ -1742,10 +1819,10 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                           <span className="text-[#118cd1]">{formatBaht(u.totalCost)}</span>
                         </div>
 
-                        {/* ช่องกรอกจำนวนที่ใช้เพิ่มในบูธนี้ เช่น ช้อนชิม / ลูกค้าขอเพิ่ม / ของเสีย */}
+                        {/* ช่องกรอกจำนวนที่ใช้เพิ่มในบูธนี้ เช่น ของแถม/ถุงหิ้ว / ลูกค้าขอเพิ่ม / ของเสีย */}
                         <div className="flex flex-wrap items-center justify-between gap-2 bg-white/80 px-3 py-1.5 rounded-lg border border-dashed border-[#eae3cf] text-xs">
                           <span className="text-[#6b8799] font-semibold">
-                            + บวกใช้เพิ่มในบูธนี้ (เช่น ช้อนชิม / ขอเพิ่ม / เสีย):
+                            + บวกใช้เพิ่มในบูธนี้ (เช่น ของแถม/ถุงหิ้ว / ขอเพิ่ม / เสีย):
                           </span>
                           <div className="flex items-center gap-1.5">
                             <input
@@ -1887,7 +1964,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                                 <span>
                                   {diffFromNeeded > 0
                                     ? `⚠️ ระบุจำนวนรวมไว้ ${allocatedSum.toLocaleString()} ${u.unit} (ยังขาดอีก ${diffFromNeeded.toLocaleString()} ${u.unit} จากยอดใช้จริง ${u.totalQuantityNeeded.toLocaleString()} ${u.unit})`
-                                    : `ℹ️ ระบุจำนวนรวมไว้ ${allocatedSum.toLocaleString()} ${u.unit} (มากกว่ายอดตามถ้วย ${Math.abs(diffFromNeeded).toLocaleString()} ${u.unit})`}
+                                    : `ℹ️ ระบุจำนวนรวมไว้ ${allocatedSum.toLocaleString()} ${u.unit} (มากกว่ายอดตามจำนวนที่ขาย ${Math.abs(diffFromNeeded).toLocaleString()} ${u.unit})`}
                                 </span>
                                 {allocations.length > 0 && (
                                   <button
@@ -2475,13 +2552,13 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
             )}
           </div>
 
-          {/* ตารางสรุปยอดขายและต้นทุนวัตถุดิบแยกตามรสชาติในบูธนี้ */}
+          {/* ตารางสรุปยอดขายและต้นทุนวัตถุดิบแยกตามสินค้าในบูธนี้ */}
           <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="font-extrabold text-[#0d3a57] flex items-center gap-2">
                   <IceCream className="w-5 h-5 text-[#118cd1]" />
-                  สรุปยอดขายและต้นทุนวัตถุดิบแยกตามรสชาติ (Flavor Costing Breakdown)
+                  สรุปยอดขายและต้นทุนวัตถุดิบแยกตามสินค้า (Flavor Costing Breakdown)
                 </h3>
                 <p className="text-xs text-[#6b8799] mt-0.5">
                   เลือกได้ว่าจะให้คิดต้นทุนเฉพาะรสที่ตักขายไปจริงใน POS อัตโนมัติ หรือเลือกติ๊กเองว่าบูธนี้ปั่นรสอะไรไปกี่หม้อ
@@ -2499,7 +2576,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                         : 'text-[#6b8799]'
                     }`}
                   >
-                    1. คิดเฉพาะรสและถ้วยที่ขายใน POS อัตโนมัติ
+                    1. คิดเฉพาะรสและชิ้นที่ขายใน POS อัตโนมัติ
                   </button>
                   <button
                     type="button"
@@ -2514,7 +2591,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                   </button>
                 </div>
                 <span className="text-sm font-extrabold text-[#118cd1]">
-                  รวมต้นทุนเนื้อไอติม: {formatBaht(pnl.totalIngredientCost)}
+                  รวมต้นทุนวัตถุดิบ: {formatBaht(pnl.totalIngredientCost)}
                 </span>
               </div>
             </div>
@@ -2607,12 +2684,12 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                               className="bg-[#118cd1] hover:bg-[#0e78b5] text-white font-bold text-xs px-3.5 py-1.5 rounded-xl inline-flex items-center gap-1 transition cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              {hasBatches ? '+ ปั่นเพิ่มอีก 1 รอบ' : '+ บันทึกการปั่นรสชาตินี้'}
+                              {hasBatches ? '+ ปั่นเพิ่มอีก 1 รอบ' : '+ บันทึกการปั่นสินค้านี้'}
                             </button>
                           </div>
                         </div>
 
-                        {/* แสดงรายการแต่ละรอบการปั่นของรสชาตินี้ */}
+                        {/* แสดงรายการแต่ละรอบการปั่นของสินค้านี้ */}
                         {hasBatches && !isFlavorCollapsed && (
                           <div className="space-y-3 mt-3">
                             {batchesForFlavor.map((batch) => {
@@ -2835,15 +2912,15 @@ const isBatchCollapsed = collapsedBatches[batch.id];
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b-2 border-[#eae3cf] text-xs text-[#6b8799] uppercase">
-                    <th className="py-2.5 px-3">รสชาติ (Flavor)</th>
+                    <th className="py-2.5 px-3">สินค้า (Flavor)</th>
                     <th className="py-2.5 px-3">หมวด</th>
-                    <th className="py-2.5 px-3 text-center">สั่งเดี่ยว (1 รส)</th>
-                    <th className="py-2.5 px-3 text-center">สั่งคู่ (2 รส)</th>
+                    <th className="py-2.5 px-3 text-center">สั่งเดี่ยว (1 ชิ้น)</th>
+                    <th className="py-2.5 px-3 text-center">สั่งคู่ (2 ชิ้น)</th>
                     <th className="py-2.5 px-3 text-center">Affogato</th>
                     <th className="py-2.5 px-3 text-right">เทียบเท่าถ้วยเต็ม</th>
                     <th className="py-2.5 px-3 text-right">ยอดขายรสนี้</th>
                     <th className="py-2.5 px-3 text-right">ต้นทุนวัตถุดิบ</th>
-                    <th className="py-2.5 px-3 text-right">กำไรขั้นต้น (เฉพาะเนื้อไอติม)</th>
+                    <th className="py-2.5 px-3 text-right">กำไรขั้นต้น (เฉพาะสินค้า)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#eae3cf]">
@@ -2862,16 +2939,16 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-center font-semibold">
-                          {fl.fullScoopCount} ถ้วย
+                          {fl.fullScoopCount} ชิ้น
                         </td>
                         <td className="py-2.5 px-3 text-center font-semibold">
                           {fl.halfScoopCount} ครั้ง
                         </td>
                         <td className="py-2.5 px-3 text-center font-semibold">
-                          {fl.affogatoCount} ถ้วย
+                          {fl.affogatoCount} ชิ้น
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-[#118cd1]">
-                          {fl.equivalentFullCups.toFixed(1)} ถ้วย
+                          {fl.equivalentFullCups.toFixed(1)} ชิ้น
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold">
                           {formatBaht(fl.revenueAttributed)}
@@ -2900,11 +2977,11 @@ const isBatchCollapsed = collapsedBatches[batch.id];
               >
                 {showRawPosRows ? (
                   <>
-                    <ChevronUp className="w-4 h-4" /> ซ่อนรายการขายรายถ้วยจาก REFV POS
+                    <ChevronUp className="w-4 h-4" /> ซ่อนรายการขายรายถ้วยจาก POS
                   </>
                 ) : (
                   <>
-                    <ChevronDown className="w-4 h-4" /> ดูรายการขายรายถ้วยจาก REFV POS ทั้งหมด (
+                    <ChevronDown className="w-4 h-4" /> ดูรายการขายรายถ้วยจาก POS ทั้งหมด (
                     {selectedEvent.posSales.length} แถว)
                   </>
                 )}
@@ -3024,7 +3101,7 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                               : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
                           }`}
                         >
-                          {d} ({availableDatesMap[d]} ถ้วย)
+                          {d} ({availableDatesMap[d]} ชิ้น)
                         </button>
                       );
                     })}
@@ -3039,23 +3116,45 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                     type="date"
                     value={newEvStart}
                     onChange={(e) => {
-                      setNewEvStart(e.target.value);
-                      if (newEvEnd < e.target.value) setNewEvEnd(e.target.value);
+                      const nextStart = e.target.value;
+                      setNewEvStart(nextStart);
+                      if (newEvEnd < nextStart) setNewEvEnd(nextStart);
                     }}
                     className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#6b8799] mb-1">วันที่สิ้นสุดงาน *</label>
+                  <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                    วันที่สิ้นสุดงาน *
+                  </label>
                   <input
                     type="date"
                     value={newEvEnd}
+                    min={newEvStart}
                     onChange={(e) => setNewEvEnd(e.target.value)}
                     className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold"
                     required
                   />
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#fef9ec] border border-[#eae3cf] text-xs">
+                <span className="font-bold text-[#0d3a57]">
+                  ต้องใช้โควตา:{' '}
+                  <b className="text-[#118cd1]">
+                    {calcEventDays(newEvStart, newEvEnd || newEvStart)} วันขายจริง
+                  </b>
+                </span>
+                <span
+                  className={`font-black ${
+                    remainingDays >= calcEventDays(newEvStart, newEvEnd || newEvStart)
+                      ? 'text-emerald-700'
+                      : 'text-rose-600'
+                  }`}
+                >
+                  โควตาวันคงเหลือ: {remainingDays.toLocaleString()} วัน
+                </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -3098,7 +3197,7 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                 ) : previewMatchedSales.length > 0 ? (
                   <div className="flex items-center justify-between font-bold">
                     <span>
-                      ✅ พบรายการขายตรงช่วงเวลานี้: {previewMatchedSales.length.toLocaleString()} ถ้วย
+                      ✅ พบรายการขายตรงช่วงเวลานี้: {previewMatchedSales.length.toLocaleString()} ชิ้น
                     </span>
                     <span className="text-emerald-700">
                       ยอดขายรวม {formatBaht(previewMatchedRevenue)}
@@ -3140,6 +3239,194 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal แจ้งเตือนโควตาวันขายจริงไม่พอ + กดซื้อวันเพิ่มได้ทันที */}
+      {quotaAlertInfo && (
+        <div
+          className="fixed inset-0 z-[60] bg-[#0d3a57]/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setQuotaAlertInfo(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-[#eae3cf] overflow-hidden my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-amber-500 to-rose-500 px-6 py-4 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="w-6 h-6 shrink-0" />
+                <div>
+                  <h3 className="text-base sm:text-lg font-black">โควตาวันขายจริงไม่เพียงพอ</h3>
+                  <p className="text-xs text-white/90">
+                    สำหรับ{quotaAlertInfo.actionLabel}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuotaAlertInfo(null)}
+                className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
+                <div>
+                  งานนี้ต้องใช้ <b>{quotaAlertInfo.neededDays.toLocaleString()} วันขายจริง</b> แต่คุณมีโควตาคงเหลือ{' '}
+                  <b>{quotaAlertInfo.remainingDays.toLocaleString()} วัน</b>
+                </div>
+                <div className="font-black text-rose-700">
+                  ยังขาดอีก {quotaAlertInfo.shortfallDays.toLocaleString()} วัน — กรุณาเลือกซื้อวันเพิ่มด้านล่างได้เลยครับ
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-black text-[#0d3a57] flex items-center gap-1.5">
+                  <Crown className="w-4 h-4 text-amber-500" />
+                  เลือกแพ็กเกจซื้อวันเพิ่มทันที
+                </div>
+                <div className="flex gap-2.5 overflow-x-auto snap-x snap-mandatory pb-2 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {DAY_PASS_PACKS.map((pack) => {
+                    const isSelected = selectedTopupPackId === pack.id;
+                    return (
+                      <div
+                        key={pack.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          if (selectedTopupPackId !== pack.id) {
+                            setSelectedTopupPackId(pack.id);
+                            setSelectedTopupQty(1);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            if (selectedTopupPackId !== pack.id) {
+                              setSelectedTopupPackId(pack.id);
+                              setSelectedTopupQty(1);
+                            }
+                          }
+                        }}
+                        className={`min-w-[195px] shrink-0 snap-start text-left p-3.5 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between gap-2 ${
+                          isSelected
+                            ? 'border-[#118cd1] bg-[#118cd1]/5 shadow-xs'
+                            : 'border-[#eae3cf] bg-[#fef9ec]/40 hover:border-[#90d4ec]'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                pack.highlightBadge
+                                  ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                  : 'bg-white text-[#0d3a57] border-[#eae3cf]'
+                              }`}
+                            >
+                              {pack.badge}
+                            </span>
+                            <span
+                              className={`w-4 h-4 rounded-full flex items-center justify-center border shrink-0 ${
+                                isSelected
+                                  ? 'bg-[#118cd1] border-[#118cd1] text-white'
+                                  : 'border-[#cbd5e1] bg-white'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-2.5 h-2.5" />}
+                            </span>
+                          </div>
+                          <div className="font-extrabold text-sm text-[#0d3a57]">
+                            {pack.label} <span className="text-xs text-[#118cd1]">(+{pack.quota} วัน)</span>
+                          </div>
+                          <div className="text-[10px] text-[#6b8799]">เฉลี่ย {pack.avgPerDay}/วัน</div>
+                          {pack.discount && (
+                            <div className="text-[10px] font-bold text-emerald-700">{pack.discount}</div>
+                          )}
+                        </div>
+                        <div className="pt-1.5 border-t border-[#eae3cf]/70 space-y-1.5">
+                          <div className="flex items-baseline justify-between">
+                            <span className="text-[10px] text-[#6b8799] font-bold">ราคา</span>
+                            <span className="text-base font-black text-[#118cd1]">฿{pack.price}</span>
+                          </div>
+                          {isSelected && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex items-center justify-between gap-1.5 bg-white border border-[#90d4ec] rounded-lg px-2 py-1"
+                            >
+                              <span className="text-[10px] font-bold text-[#0d3a57]">
+                                จำนวน ({pack.quota * selectedTopupQty} วัน)
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedTopupQty((q) => Math.max(1, q - 1))}
+                                  className="w-5 h-5 rounded bg-[#fef9ec] hover:bg-[#90d4ec]/40 text-[#0d3a57] font-black text-[11px] flex items-center justify-center cursor-pointer"
+                                >
+                                  -
+                                </button>
+                                <span className="w-4 text-center text-[11px] font-black text-[#118cd1]">
+                                  {selectedTopupQty}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedTopupQty((q) => q + 1)}
+                                  className="w-5 h-5 rounded bg-[#118cd1] hover:bg-[#0e78b5] text-white font-black text-[11px] flex items-center justify-center cursor-pointer"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(() => {
+                const chosenPack =
+                  DAY_PASS_PACKS.find((p) => p.id === selectedTopupPackId) || DAY_PASS_PACKS[0];
+                const totalDays = chosenPack.quota * selectedTopupQty;
+                const totalPrice = chosenPack.price * selectedTopupQty;
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#eae3cf]">
+                    <button
+                      type="button"
+                      onClick={() => setQuotaAlertInfo(null)}
+                      className="px-4 py-2 rounded-xl font-bold text-xs text-[#6b8799] hover:bg-slate-100 cursor-pointer"
+                    >
+                      ปิดหน้าต่าง
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        addPurchasedDayPack(
+                          chosenPack,
+                          {
+                            id: 'gs-free',
+                            provider: 'Google Sheets',
+                            label: 'ไม่จำกัดบิล',
+                            quota: 'unlimited',
+                            price: 0,
+                          },
+                          selectedTopupQty
+                        );
+                        setQuotaVersion((v) => v + 1);
+                        setQuotaAlertInfo(null);
+                      }}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs bg-[#118cd1] hover:bg-[#0e78b5] text-white shadow-md transition active:scale-95 cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      ซื้อวันเพิ่ม +{totalDays} วัน (฿{totalPrice.toLocaleString()})
+                    </button>
+                  </div>
+                );
+              })()}
+            </div>
           </div>
         </div>
       )}

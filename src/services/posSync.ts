@@ -1,10 +1,9 @@
 import { FlavorCategory, PosConnectionSettings, PosSaleRow } from '../types';
 
 export const DEFAULT_REFV_POS_SETTINGS: PosConnectionSettings = {
-  sheetId: '1VsOG-E4S9A4tUvPaw467d9KO4VRSn79k2HmJIhfZUkw',
-  appsScriptUrl:
-    'https://script.google.com/macros/s/AKfycbyC8sOIL0oSuJFi7A8rDgMoY83FuGfGqqzx8t28AH-ULPR0f3BxVAaO55x_A2U8DIlU/exec',
-  shopName: 'REFV Gelato',
+  sheetId: '',
+  appsScriptUrl: '',
+  shopName: 'My Booth',
   branchName: 'Event & Booth Operations',
 };
 

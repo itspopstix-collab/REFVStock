@@ -1,9 +1,35 @@
 {
   "settings": {
+    "storageBackend": "google_sheets",
     "sheetId": "1VsOG-E4S9A4tUvPaw467d9KO4VRSn79k2HmJIhfZUkw",
     "appsScriptUrl": "https://script.google.com/macros/s/AKfycbyC8sOIL0oSuJFi7A8rDgMoY83FuGfGqqzx8t28AH-ULPR0f3BxVAaO55x_A2U8DIlU/exec",
+    "googleSheetUrl": "https://docs.google.com/spreadsheets/d/1VsOG-E4S9A4tUvPaw467d9KO4VRSn79k2HmJIhfZUkw/edit",
     "shopName": "REFV Gelato",
-    "branchName": "Event & Booth Operations"
+    "branchName": "Event & Booth Operations",
+    "promptPayNumber": "0994525542",
+    "priceCategories": [
+      {
+        "id": "Original",
+        "name": "Original",
+        "singlePrice": 79,
+        "halfPrice": 40,
+        "affogatoPrice": 79
+      },
+      {
+        "id": "Premium",
+        "name": "Premium",
+        "singlePrice": 89,
+        "halfPrice": 45,
+        "affogatoPrice": 84
+      },
+      {
+        "id": "Signature",
+        "name": "Signature",
+        "singlePrice": 99,
+        "halfPrice": 50,
+        "affogatoPrice": 89
+      }
+    ]
   },
   "packagingItems": [
     {
@@ -534,31 +560,37 @@
       "id": "rec-1",
       "name": "Holy Cow!",
       "category": "Original",
-      "image": "/images/holy-cow.png",
+      "image": "images/holy-cow.png",
       "mode": "per_batch",
       "batchYieldCups": 1,
       "halfScoopRatio": 0.625,
       "ingredients": [],
       "gramsPerHalfCup": 50,
-      "gramsPerCup": 100
+      "gramsPerCup": 100,
+      "priceCategoryId": "Original",
+      "sellingPrice": 79,
+      "unitLabel": "ถ้วย"
     },
     {
       "id": "rec-2",
       "name": "Thai Tea",
       "category": "Original",
-      "image": "/images/thai-tea.png",
+      "image": "images/thai-tea.png",
       "mode": "per_batch",
       "batchYieldCups": 1,
       "halfScoopRatio": 0.5,
       "ingredients": [],
       "gramsPerCup": 100,
-      "gramsPerHalfCup": 50
+      "gramsPerHalfCup": 50,
+      "priceCategoryId": "Original",
+      "sellingPrice": 79,
+      "unitLabel": "ถ้วย"
     },
     {
       "id": "rec-3",
       "name": "Pecan't Sleep",
       "category": "Premium",
-      "image": "/images/pecan-sleep.png",
+      "image": "images/pecan-sleep.png",
       "mode": "per_batch",
       "batchYieldCups": 6.25,
       "batchYieldGrams": 500,
@@ -687,13 +719,16 @@
             }
           ]
         }
-      ]
+      ],
+      "priceCategoryId": "Premium",
+      "sellingPrice": 89,
+      "unitLabel": "ถ้วย"
     },
     {
       "id": "rec-4",
       "name": "70% Into Dark Side",
       "category": "Premium",
-      "image": "/images/dark-side.png",
+      "image": "images/dark-side.png",
       "mode": "per_batch",
       "batchYieldCups": 1,
       "batchYieldGrams": 534.543,
@@ -802,13 +837,16 @@
             }
           ]
         }
-      ]
+      ],
+      "priceCategoryId": "Premium",
+      "sellingPrice": 89,
+      "unitLabel": "ถ้วย"
     },
     {
       "id": "rec-5",
       "name": "Weirdly Wonderful",
       "category": "Signature",
-      "image": "/images/weirdly-wonderful.png",
+      "image": "images/weirdly-wonderful.png",
       "mode": "per_batch",
       "batchYieldCups": 6.072725,
       "batchYieldGrams": 485.818,
@@ -942,13 +980,16 @@
             }
           ]
         }
-      ]
+      ],
+      "priceCategoryId": "Signature",
+      "sellingPrice": 99,
+      "unitLabel": "ถ้วย"
     },
     {
       "id": "rec-6",
       "name": "Grapest of All Time",
       "category": "Premium",
-      "image": "/images/grapest.png",
+      "image": "images/grapest.png",
       "mode": "per_batch",
       "batchYieldCups": 6.70625,
       "batchYieldGrams": 536.5,
@@ -1072,13 +1113,16 @@
             }
           ]
         }
-      ]
+      ],
+      "priceCategoryId": "Premium",
+      "sellingPrice": 89,
+      "unitLabel": "ถ้วย"
     },
     {
       "id": "rec-7",
       "name": "Nutting to Prove",
       "category": "Signature",
-      "image": "/images/nutting.png",
+      "image": "images/nutting.png",
       "mode": "per_batch",
       "batchYieldCups": 8.9925,
       "batchYieldGrams": 719.4,
@@ -1197,17 +1241,23 @@
             }
           ]
         }
-      ]
+      ],
+      "priceCategoryId": "Signature",
+      "sellingPrice": 99,
+      "unitLabel": "ถ้วย"
     },
     {
       "id": "rec-8",
       "name": "Matcha Snob",
       "category": "Signature",
-      "image": "/images/matcha-snob.png",
+      "image": "images/matcha-snob.png",
       "mode": "per_cup",
       "batchYieldCups": 1,
       "halfScoopRatio": 0.5,
-      "ingredients": []
+      "ingredients": [],
+      "priceCategoryId": "Signature",
+      "sellingPrice": 99,
+      "unitLabel": "ถ้วย"
     },
     {
       "id": "rec-9",
@@ -1322,7 +1372,10 @@
             }
           ]
         }
-      ]
+      ],
+      "priceCategoryId": "Premium",
+      "sellingPrice": 89,
+      "unitLabel": "ถ้วย"
     }
   ],
   "events": [
@@ -1341,81 +1394,105 @@
           "id": "rec-1",
           "name": "Holy Cow!",
           "category": "Original",
-          "image": "/images/holy-cow.png",
+          "image": "images/holy-cow.png",
           "mode": "per_cup",
           "batchYieldCups": 1,
           "halfScoopRatio": 0.5,
-          "ingredients": []
+          "ingredients": [],
+          "priceCategoryId": "Original",
+          "sellingPrice": 79,
+          "unitLabel": "ถ้วย"
         },
         {
           "id": "rec-2",
           "name": "Thai Tea",
           "category": "Original",
-          "image": "/images/thai-tea.png",
+          "image": "images/thai-tea.png",
           "mode": "per_cup",
           "batchYieldCups": 1,
           "halfScoopRatio": 0.5,
-          "ingredients": []
+          "ingredients": [],
+          "priceCategoryId": "Original",
+          "sellingPrice": 79,
+          "unitLabel": "ถ้วย"
         },
         {
           "id": "rec-3",
           "name": "Pecan't Sleep",
           "category": "Premium",
-          "image": "/images/pecan-sleep.png",
+          "image": "images/pecan-sleep.png",
           "mode": "per_cup",
           "batchYieldCups": 1,
           "halfScoopRatio": 0.5,
-          "ingredients": []
+          "ingredients": [],
+          "priceCategoryId": "Premium",
+          "sellingPrice": 89,
+          "unitLabel": "ถ้วย"
         },
         {
           "id": "rec-4",
           "name": "70% Into Dark Side",
           "category": "Premium",
-          "image": "/images/dark-side.png",
+          "image": "images/dark-side.png",
           "mode": "per_cup",
           "batchYieldCups": 1,
           "halfScoopRatio": 0.5,
-          "ingredients": []
+          "ingredients": [],
+          "priceCategoryId": "Premium",
+          "sellingPrice": 89,
+          "unitLabel": "ถ้วย"
         },
         {
           "id": "rec-5",
           "name": "Weirdly Wonderful",
           "category": "Signature",
-          "image": "/images/weirdly-wonderful.png",
+          "image": "images/weirdly-wonderful.png",
           "mode": "per_cup",
           "batchYieldCups": 1,
           "halfScoopRatio": 0.5,
-          "ingredients": []
+          "ingredients": [],
+          "priceCategoryId": "Signature",
+          "sellingPrice": 99,
+          "unitLabel": "ถ้วย"
         },
         {
           "id": "rec-6",
           "name": "Grapest of All Time",
           "category": "Premium",
-          "image": "/images/grapest.png",
+          "image": "images/grapest.png",
           "mode": "per_cup",
           "batchYieldCups": 1,
           "halfScoopRatio": 0.5,
-          "ingredients": []
+          "ingredients": [],
+          "priceCategoryId": "Premium",
+          "sellingPrice": 89,
+          "unitLabel": "ถ้วย"
         },
         {
           "id": "rec-7",
           "name": "Nutting to Prove",
           "category": "Signature",
-          "image": "/images/nutting.png",
+          "image": "images/nutting.png",
           "mode": "per_cup",
           "batchYieldCups": 1,
           "halfScoopRatio": 0.5,
-          "ingredients": []
+          "ingredients": [],
+          "priceCategoryId": "Signature",
+          "sellingPrice": 99,
+          "unitLabel": "ถ้วย"
         },
         {
           "id": "rec-8",
           "name": "Matcha Snob",
           "category": "Signature",
-          "image": "/images/matcha-snob.png",
+          "image": "images/matcha-snob.png",
           "mode": "per_cup",
           "batchYieldCups": 1,
           "halfScoopRatio": 0.5,
-          "ingredients": []
+          "ingredients": [],
+          "priceCategoryId": "Signature",
+          "sellingPrice": 99,
+          "unitLabel": "ถ้วย"
         },
         {
           "id": "rec-9",
@@ -1425,7 +1502,10 @@
           "mode": "per_cup",
           "batchYieldCups": 1,
           "halfScoopRatio": 0.5,
-          "ingredients": []
+          "ingredients": [],
+          "priceCategoryId": "Premium",
+          "sellingPrice": 89,
+          "unitLabel": "ถ้วย"
         }
       ],
       "expenses": [
